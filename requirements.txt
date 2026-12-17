@@ -1,0 +1,2 @@
+flask>=3.0
+samsungtvws>=3.0

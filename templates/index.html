@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Msg</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #101418;
+    color: #e8eaed;
+    max-width: 560px;
+    margin: 3rem auto;
+    padding: 0 1.25rem;
+  }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin: 1rem 0 .3rem; font-size: .9rem; color: #9aa0a6; }
+  input, select, textarea {
+    width: 100%; box-sizing: border-box; padding: .6rem .7rem;
+    border-radius: 8px; border: 1px solid #3c4043;
+    background: #1b2026; color: #e8eaed; font: inherit;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  button {
+    margin-top: 1.2rem; padding: .65rem 1.4rem; border: 0; border-radius: 8px;
+    background: #1a73e8; color: #fff; font: inherit; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  #result { margin-top: 1rem; padding: .7rem .9rem; border-radius: 8px; display: none; white-space: pre-wrap; }
+  .ok { background: #1e3325; color: #81c995; }
+  .err { background: #3a1f22; color: #f28b82; }
+  code { background: #1b2026; padding: .15rem .35rem; border-radius: 4px; }
+  details { margin-top: 2rem; color: #9aa0a6; font-size: .85rem; }
+  summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Send a message to the TV <small>({{ tv_ip }})</small></h1>
+
+<label for="title">Title (optional)</label>
+<input id="title" maxlength="100" placeholder="Laundry">
+
+<label for="message">Message</label>
+<textarea id="message" maxlength="1000" placeholder="The washer is done."></textarea>
+
+<label for="timeout">Banner time (seconds)</label>
+<input id="timeout" type="number" min="3" max="300" value="10">
+
+<label for="method">Method</label>
+<select id="method">
+  <option value="auto" selected>Auto (native banner if available, else TV browser)</option>
+  <option value="banner">Native banner (companion app on port {{ banner_port }})</option>
+  <option value="overlay">TV browser full-screen page</option>
+</select>
+
+<button id="send">Send</button>
+<div id="result"></div>
+
+<details>
+  <summary>API</summary>
+  <pre>
+curl -X POST http://&lt;this-host&gt;:{{ app_port }}/notify \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Laundry","message":"The washer is done.","timeout":10}'
+
+curl http://&lt;this-host&gt;:{{ app_port }}/health
+  </pre>
+  If the result says <code>needs_pairing</code>, accept the <em>Allow</em> prompt on the TV,
+  or open <code>/health</code> in a browser to trigger it. The TV browser fallback closes
+  itself afterwards with <code>{{ exit_key }}</code>.
+</details>
+
+<script>
+const result = document.getElementById('result');
+const button = document.getElementById('send');
+
+function show(ok, text) {
+  result.className = ok ? 'ok' : 'err';
+  result.textContent = text;
+  result.style.display = 'block';
+}
+
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  show(true, 'Sending…');
+  try {
+    const response = await fetch('/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: document.getElementById('title').value,
+        message: document.getElementById('message').value,
+        timeout: document.getElementById('timeout').value,
+        method: document.getElementById('method').value,
+      }),
+    });
+    const data = await response.json();
+    if (data.ok) {
+      show(true, 'Sent via ' + data.method + '.');
+    } else {
+      show(false, data.error + (data.needs_pairing ? '\nAccept the Allow prompt on the TV, then send again.' : ''));
+    }
+  } catch (err) {
+    show(false, String(err));
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
